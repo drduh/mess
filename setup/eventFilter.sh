@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # https://github.com/drduh/mess/blob/main/setup/eventFilter.sh
 # Read eslogger events from fifo channel, filter with jq and write to log file.
+# Install to: /usr/local/libexec/mess/eventFilter.sh
 
 set -euo pipefail
 umask 027
@@ -19,8 +20,11 @@ FIFO="${DIR_VAR}/events.fifo"
 LOG_NAME="${APPID}-${VERS}-${HOSTNAME}-$(date '+%Y%m%d%H%M%S').log"
 LOG_FILE="${DIR_LOG}/${LOG_NAME}"
 
-[[ -p "$FIFO" ]] || /usr/bin/mkfifo "$FIFO"
+if [[ -e "$FIFO" && ! -p "$FIFO" ]]; then
+  /bin/rm -f -- "$FIFO"
+fi
+[[ -p "$FIFO" ]] || /usr/bin/mkfifo -m 600 "$FIFO"
 
-/bin/launchctl kickstart system/local.mess.eslogger && \
-  exec /usr/bin/jq --compact-output --unbuffered \
-    --from-file "$JQ_FILTER" < "$FIFO" >> "$LOG_FILE"
+/bin/launchctl kickstart -k system/local.mess.eslogger || true
+exec /usr/bin/jq --compact-output --raw-input --unbuffered \
+  --from-file "$JQ_FILTER" < "$FIFO" >> "$LOG_FILE"
