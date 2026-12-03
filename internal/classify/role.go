@@ -23,10 +23,10 @@ func Account(uid uint32) string {
 	switch {
 	case uid == 0:
 		return AccountRoot
-	case uid >= 501:
-		return AccountPerson
 	case uid > 4000000000:
 		return AccountService
+	case uid >= 501:
+		return AccountPerson
 	default:
 		return AccountService
 	}

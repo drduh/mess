@@ -108,3 +108,50 @@ func samples(d *derived, keep func(event.Event) bool, limit int) []event.Event {
 
 	return out
 }
+
+// accounts is the user list plus the window its activity counts span.
+type accounts struct {
+	Users   []*processing.User `json:"users"`
+	Start   time.Time          `json:"start"`
+	End     time.Time          `json:"end"`
+	Buckets int                `json:"buckets"`
+}
+
+func (s *Server) handleUsers(w http.ResponseWriter, r *http.Request) {
+	_, d, _ := s.view(r)
+	writeJSON(w, accounts{
+		Users:   d.users,
+		Start:   d.timeline.Start,
+		End:     d.timeline.End,
+		Buckets: strips,
+	})
+}
+
+// userDetail is one uid plus a few of its events.
+type userDetail struct {
+	User    *processing.User `json:"user"`
+	Samples []event.Event    `json:"samples"`
+}
+
+func (s *Server) handleUser(w http.ResponseWriter, r *http.Request) {
+	_, d, _ := s.view(r)
+	raw := r.URL.Query().Get("uid")
+
+	uid, ok := event.ParseUID(raw)
+	if !ok {
+		http.Error(w, "uid must be a number", http.StatusBadRequest)
+		return
+	}
+
+	for _, u := range d.users {
+		if u.UID == uid {
+			writeJSON(w, userDetail{
+				User:    u,
+				Samples: samples(d, func(e event.Event) bool { return e.UID == uid }, 15),
+			})
+			return
+		}
+	}
+
+	http.Error(w, "no uid "+raw+" in this capture", http.StatusNotFound)
+}
