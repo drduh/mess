@@ -95,3 +95,4 @@ coverae: coverage
 coverage: cover
 r: run
 serve: server
+tes: test
