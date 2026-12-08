@@ -3,11 +3,13 @@ package server
 
 import (
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/drduh/mess/internal/classify"
 	"github.com/drduh/mess/internal/event"
 	"github.com/drduh/mess/internal/processing"
+	"github.com/drduh/mess/internal/sessions"
 )
 
 // binaries is the node list plus the window its activity strips span.
@@ -16,16 +18,6 @@ type binaries struct {
 	Start   time.Time          `json:"start"`
 	End     time.Time          `json:"end"`
 	Buckets int                `json:"buckets"`
-}
-
-func (s *Server) handleNodes(w http.ResponseWriter, r *http.Request) {
-	_, d, _ := s.view(r)
-	writeJSON(w, binaries{
-		Nodes:   d.graph.Summaries(),
-		Start:   d.timeline.Start,
-		End:     d.timeline.End,
-		Buckets: strips,
-	})
 }
 
 // detail is one binary with its neighbours, activity and samples.
@@ -44,6 +36,28 @@ type activity struct {
 	End     time.Time        `json:"end"`
 	Buckets int              `json:"buckets"`
 	Track   processing.Track `json:"track"`
+}
+
+// terminals is the session list plus how many sessions had no terminal.
+type terminals struct {
+	Sessions []sessions.Session `json:"sessions"`
+	Machine  int                `json:"machine"`
+}
+
+// sessionDetail is one session and its events placed in their tree.
+type sessionDetail struct {
+	Session sessions.Session  `json:"session"`
+	Events  []sessions.Placed `json:"events"`
+}
+
+func (s *Server) handleNodes(w http.ResponseWriter, r *http.Request) {
+	_, d, _ := s.view(r)
+	writeJSON(w, binaries{
+		Nodes:   d.graph.Summaries(),
+		Start:   d.timeline.Start,
+		End:     d.timeline.End,
+		Buckets: strips,
+	})
 }
 
 func (s *Server) handleNode(w http.ResponseWriter, r *http.Request) {
@@ -101,10 +115,83 @@ func samples(d *derived, keep func(event.Event) bool, limit int) []event.Event {
 		if len(out) == limit {
 			break
 		}
+
 		if keep(d.events[i]) {
 			out = append(out, d.events[i])
 		}
 	}
 
 	return out
+}
+
+// accounts is the user list plus the window its activity counts span.
+type accounts struct {
+	Users   []*processing.User `json:"users"`
+	Start   time.Time          `json:"start"`
+	End     time.Time          `json:"end"`
+	Buckets int                `json:"buckets"`
+}
+
+// userDetail is one uid plus a few of its events.
+type userDetail struct {
+	User    *processing.User `json:"user"`
+	Samples []event.Event    `json:"samples"`
+}
+
+func (s *Server) handleUsers(w http.ResponseWriter, r *http.Request) {
+	_, d, _ := s.view(r)
+	writeJSON(w, accounts{
+		Users:   d.users,
+		Start:   d.timeline.Start,
+		End:     d.timeline.End,
+		Buckets: strips,
+	})
+}
+
+func (s *Server) handleUser(w http.ResponseWriter, r *http.Request) {
+	_, d, _ := s.view(r)
+	raw := r.URL.Query().Get("uid")
+
+	uid, ok := event.ParseUID(raw)
+	if !ok {
+		http.Error(w, "uid must be a number", http.StatusBadRequest)
+		return
+	}
+
+	for _, u := range d.users {
+		if u.UID == uid {
+			writeJSON(w, userDetail{
+				User:    u,
+				Samples: samples(d, func(e event.Event) bool { return e.UID == uid }, 15),
+			})
+			return
+		}
+	}
+
+	http.Error(w, "no uid "+raw+" in this capture", http.StatusNotFound)
+}
+
+func (s *Server) handleSessions(w http.ResponseWriter, r *http.Request) {
+	_, d, _ := s.view(r)
+	writeJSON(w, terminals{Sessions: d.sessions, Machine: d.machine})
+}
+
+func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
+	_, d, _ := s.view(r)
+	raw := r.URL.Query().Get("id")
+
+	id, err := strconv.Atoi(raw)
+	if err != nil {
+		http.Error(w, "id must be a number", http.StatusBadRequest)
+		return
+	}
+
+	for _, sess := range d.sessions {
+		if sess.ID == id {
+			writeJSON(w, sessionDetail{Session: sess, Events: sessions.Tree(d.events, id)})
+			return
+		}
+	}
+
+	http.Error(w, "no session "+raw+" in this window", http.StatusNotFound)
 }

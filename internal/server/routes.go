@@ -47,6 +47,10 @@ func (s *Server) Handler(addr string) http.Handler {
 	mux.HandleFunc("GET /api/events", s.handleEvents)
 	mux.HandleFunc("GET /api/nodes", s.handleNodes)
 	mux.HandleFunc("GET /api/node", s.handleNode)
+	mux.HandleFunc("GET /api/users", s.handleUsers)
+	mux.HandleFunc("GET /api/sessions", s.handleSessions)
+	mux.HandleFunc("GET /api/session", s.handleSession)
+	mux.HandleFunc("GET /api/user", s.handleUser)
 	mux.HandleFunc("GET /api/origins", s.handleOrigins)
 	mux.HandleFunc("GET /api/labels", s.handleLabels)
 

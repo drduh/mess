@@ -1,8 +1,18 @@
 # https://github.com/drduh/mess/blob/main/setup/exec.jq
 # Endpoint Security exec projection
-# for use with: `eslogger exec | jq -c -f exec.jq`
+# for use with: eslogger exec | jq -c -R -f exec.jq
+# Install to:   /usr/local/etc/mess/exec.jq
 
-.event.exec as $x | .event.exec.target as $t | .process as $p |
+(if type == "string" then
+   if length == 0 then empty
+   else (try fromjson catch error("exec.jq: a line that is not JSON"))
+   end
+ else . end)
+
+# exec events only
+| select(.event.exec != null)
+
+| .event.exec as $x | .event.exec.target as $t | .process as $p |
 {
   time: .time,
   seq:  .global_seq_num,
@@ -31,8 +41,8 @@
   } + (if $t.is_platform_binary then {} else {
     cdhash: $t.cdhash,
     size:   $t.executable.stat.st_size,
-    mtime:  ($t.executable.stat.st_mtimespec | .[:19] + "Z"),
-    birth:  ($t.executable.stat.st_birthtimespec | .[:19] + "Z"),
+    mtime:  ($t.executable.stat.st_mtimespec | if . == null then null else .[:19] + "Z" end),
+    birth:  ($t.executable.stat.st_birthtimespec | if . == null then null else .[:19] + "Z" end),
     owner:  $t.executable.stat.st_uid,
     mode:   $t.executable.stat.st_mode,
     flags:  $t.executable.stat.st_flags
@@ -46,11 +56,11 @@
   cmd:    $x.args,
 
   # select relevant env vars
-  env: [ $x.env[]
+  env: [ ($x.env // [])[]
     | select(test("^(DYLD_|LD_|XPC_SERVICE_NAME=|SSH_CONNECTION=|SSH_CLIENT=|SUDO_|__CFBundleIdentifier=|PATH=|PYTHONPATH=|PYTHONSTARTUP=|NODE_OPTIONS=|PERL5OPT=|RUBYOPT=|BASH_ENV=|ENV=|ZDOTDIR=|PROMPT_COMMAND=|(http|https|all|no)_proxy=|(HTTP|HTTPS|ALL|NO)_PROXY=)"))
     | select(. != "XPC_SERVICE_NAME=0") ]
 }
 
-# drop nulls and empty lists
-| del(.. | nulls) | del(.env | select(length == 0))
+# drop nulls, and the lists and target left empty
+| del(.. | nulls) | del(.env | select(length == 0)) | del(.tgt | select(length == 0))
 

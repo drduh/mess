@@ -12,17 +12,6 @@ import (
 // NoAUID is the audit uid of a session nobody logged in to.
 const NoAUID = ^uint32(0)
 
-// ParseUID reads a uid from a string such as "501" or "uid 501".
-func ParseUID(s string) (uint32, bool) {
-	s = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(s), "uid "))
-	n, err := strconv.ParseUint(s, 10, 64)
-	if err != nil || n > math.MaxUint32 {
-		return 0, false
-	}
-
-	return uint32(n), true
-}
-
 type Event struct {
 	Time time.Time `json:"time"`
 	Seq  int64     `json:"seq,omitempty"` // global sequence number
@@ -91,4 +80,22 @@ func (e *Event) ResolvedArgv0() string {
 		return ""
 	}
 	return path.Join(e.CWD, a)
+}
+
+// ParseUID reads a uid from a string such as "501" or "uid 501".
+func ParseUID(s string) (uint32, bool) {
+	s = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(s), "uid "))
+	n, err := strconv.ParseUint(s, 10, 64)
+	if err != nil || n > math.MaxUint32 {
+		return 0, false
+	}
+
+	return uint32(n), true
+}
+
+func (e *Event) Audit() (uint32, bool) {
+	if e.AUID == nil || *e.AUID == NoAUID {
+		return 0, false
+	}
+	return *e.AUID, true
 }

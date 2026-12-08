@@ -12,6 +12,7 @@ import (
 	"github.com/drduh/mess/internal/event"
 	"github.com/drduh/mess/internal/pids"
 	"github.com/drduh/mess/internal/processing"
+	"github.com/drduh/mess/internal/sessions"
 )
 
 //go:embed static/*.html
@@ -112,6 +113,9 @@ type derived struct {
 	report   processing.Report
 	graph    *processing.Graph
 	timeline processing.Timeline
+	users    []*processing.User
+	sessions []sessions.Session
+	machine  int
 	newest   []int // indexes into events, newest first
 }
 
@@ -202,7 +206,11 @@ func (snap *snapshot) build(window time.Duration) *derived {
 
 	graph := processing.BuildGraph(events)
 	timeline := processing.BuildTimeline(events, buckets, tracks, nil)
+	users := processing.Users(events)
+	processing.UserActivity(users, events, timeline.Start, timeline.End, strips)
 	processing.NodeActivity(graph, events, timeline.Start, timeline.End, strips)
+
+	list, machine := sessions.Group(events)
 
 	return &derived{
 		held:     analysisBytes(len(events), copied),
@@ -210,6 +218,9 @@ func (snap *snapshot) build(window time.Duration) *derived {
 		report:   processing.Analyze(pids.Over(events)),
 		graph:    graph,
 		timeline: timeline,
+		users:    users,
+		sessions: list,
+		machine:  machine,
 		newest:   order(events),
 	}
 }
