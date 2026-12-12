@@ -195,3 +195,57 @@ func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 
 	http.Error(w, "no session "+raw+" in this window", http.StatusNotFound)
 }
+
+// handleSigning folds the capture into team, signing id and binary, by launches.
+func (s *Server) handleSigning(w http.ResponseWriter, r *http.Request) {
+	_, d, _ := s.view(r)
+	writeJSON(w, processing.ShareBy(d.events, r.URL.Query().Get("by")))
+}
+
+// signers is the two ways an identity can be grouped.
+type signers struct {
+	Teams   []*processing.Signer `json:"teams"`
+	Signs   []*processing.Signer `json:"signs"`
+	Started processing.Mix       `json:"started"`
+}
+
+func (s *Server) handleSigners(w http.ResponseWriter, r *http.Request) {
+	_, d, _ := s.view(r)
+	writeJSON(w, signers{
+		Teams:   d.signers.TeamList(),
+		Signs:   d.signers.SignList(),
+		Started: processing.StartedMix(d.events),
+	})
+}
+
+// signerDetail is one identity with its activity and recent events.
+type signerDetail struct {
+	Signer   *processing.Signer `json:"signer"`
+	Activity activity           `json:"activity"`
+	Samples  []event.Event      `json:"samples"`
+}
+
+func (s *Server) handleSigner(w http.ResponseWriter, r *http.Request) {
+	_, d, _ := s.view(r)
+	team := r.URL.Query().Get("team")
+	sign := r.URL.Query().Get("sign")
+
+	found := d.signers.Lookup(team, sign)
+	if found == nil {
+		http.Error(w, "no signing identity matching that request", http.StatusNotFound)
+		return
+	}
+
+	matches := found.Carries
+	writeJSON(w, signerDetail{
+		Signer: found,
+		Activity: activity{
+			Start:   d.timeline.Start,
+			End:     d.timeline.End,
+			Buckets: d.timeline.Buckets,
+			Track: processing.TrackOf(d.events, found.Key,
+				d.timeline.Start, d.timeline.End, d.timeline.Buckets, matches),
+		},
+		Samples: samples(d, matches, 15),
+	})
+}

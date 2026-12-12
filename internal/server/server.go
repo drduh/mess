@@ -114,6 +114,7 @@ type derived struct {
 	graph    *processing.Graph
 	timeline processing.Timeline
 	users    []*processing.User
+	signers  *processing.SignerIndex
 	sessions []sessions.Session
 	machine  int
 	newest   []int // indexes into events, newest first
@@ -219,6 +220,7 @@ func (snap *snapshot) build(window time.Duration) *derived {
 		graph:    graph,
 		timeline: timeline,
 		users:    users,
+		signers:  processing.BuildSigners(events),
 		sessions: list,
 		machine:  machine,
 		newest:   order(events),
