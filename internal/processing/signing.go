@@ -209,9 +209,9 @@ func SigningShare(events []event.Event) Share {
 
 			for name, n := range names {
 				child.Children = append(child.Children, Share{
-					Name: name,
+					Name:  name,
 					Count: n,
-					Tone: child.Tone,
+					Tone:  child.Tone,
 				})
 				child.Count += n
 			}
