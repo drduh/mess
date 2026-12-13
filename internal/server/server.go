@@ -114,6 +114,7 @@ type derived struct {
 	graph    *processing.Graph
 	timeline processing.Timeline
 	users    []*processing.User
+	rhythmOf map[string]*processing.Cadence
 	signers  *processing.SignerIndex
 	sessions []sessions.Session
 	machine  int
@@ -210,6 +211,11 @@ func (snap *snapshot) build(window time.Duration) *derived {
 	users := processing.Users(events)
 	processing.UserActivity(users, events, timeline.Start, timeline.End, strips)
 	processing.NodeActivity(graph, events, timeline.Start, timeline.End, strips)
+	cadences := processing.Cadences(events, 0)
+	rhythmOf := make(map[string]*processing.Cadence, len(cadences))
+	for _, c := range cadences {
+		rhythmOf[c.Name] = c
+	}
 
 	list, machine := sessions.Group(events)
 
@@ -220,6 +226,7 @@ func (snap *snapshot) build(window time.Duration) *derived {
 		graph:    graph,
 		timeline: timeline,
 		users:    users,
+		rhythmOf: rhythmOf,
 		signers:  processing.BuildSigners(events),
 		sessions: list,
 		machine:  machine,

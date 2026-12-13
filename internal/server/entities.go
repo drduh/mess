@@ -9,6 +9,7 @@ import (
 	"github.com/drduh/mess/internal/classify"
 	"github.com/drduh/mess/internal/event"
 	"github.com/drduh/mess/internal/processing"
+	"github.com/drduh/mess/internal/profile"
 	"github.com/drduh/mess/internal/sessions"
 )
 
@@ -27,7 +28,18 @@ type detail struct {
 	Children []processing.Count `json:"children"`
 	Activity activity           `json:"activity"`
 	Samples  []event.Event      `json:"samples"`
-	Signals  []string           `json:"signals"`
+
+	Cadence *processing.Cadence `json:"cadence"`
+	Signals []string            `json:"signals"`
+	Profile *profile.Profile    `json:"profile"`
+
+	// what tends to run just before
+	Preceded []profile.Precede `json:"preceded"`
+
+	// who is responsible for the launches
+	Requesters []processing.Requester `json:"requesters"`
+	SelfMade   int                    `json:"selfMade"`
+	Unnamed    int                    `json:"unnamed"`
 }
 
 // activity is a track drawn against the whole window.
@@ -72,6 +84,7 @@ func (s *Server) handleNode(w http.ResponseWriter, r *http.Request) {
 	matches := func(e event.Event) bool {
 		return classify.Command(e.Path) == name || classify.Command(e.Image()) == name
 	}
+	who, self, unnamed := processing.Responsible(d.events, name, 4)
 
 	writeJSON(w, detail{
 		Node:     node,
@@ -84,8 +97,15 @@ func (s *Server) handleNode(w http.ResponseWriter, r *http.Request) {
 			Track: processing.TrackOf(d.events, name,
 				d.timeline.Start, d.timeline.End, d.timeline.Buckets, matches),
 		},
-		Samples: samples(d, matches, 15),
-		Signals: d.report.NamedIn(name),
+		Samples:  samples(d, matches, 15),
+		Cadence:  d.rhythmOf[name],
+		Signals:  d.report.NamedIn(name),
+		Profile:  profile.Of(d.events, name),
+		Preceded: profile.Preceded(d.events, name, 3),
+
+		Requesters: who,
+		SelfMade:   self,
+		Unnamed:    unnamed,
 	})
 }
 
