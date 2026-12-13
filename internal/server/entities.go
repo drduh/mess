@@ -269,3 +269,15 @@ func (s *Server) handleSigner(w http.ResponseWriter, r *http.Request) {
 		Samples: samples(d, matches, 15),
 	})
 }
+
+// processTree is the window's parentage, folded by name.
+type processTree struct {
+	processing.ProcTree
+	Start time.Time `json:"start"`
+	End   time.Time `json:"end"`
+}
+
+func (s *Server) handleProcesses(w http.ResponseWriter, r *http.Request) {
+	_, d, _ := s.view(r)
+	writeJSON(w, processTree{ProcTree: d.proctree, Start: d.timeline.Start, End: d.timeline.End})
+}
