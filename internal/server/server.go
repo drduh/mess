@@ -114,6 +114,9 @@ type derived struct {
 	graph    *processing.Graph
 	timeline processing.Timeline
 	users    []*processing.User
+	rhythmOf map[string]*processing.Cadence
+	signers  *processing.SignerIndex
+	proctree processing.ProcTree
 	sessions []sessions.Session
 	machine  int
 	newest   []int // indexes into events, newest first
@@ -204,21 +207,31 @@ func (snap *snapshot) build(window time.Duration) *derived {
 		}
 	}
 
+	folded := pids.Over(events)
+
 	graph := processing.BuildGraph(events)
 	timeline := processing.BuildTimeline(events, buckets, tracks, nil)
 	users := processing.Users(events)
 	processing.UserActivity(users, events, timeline.Start, timeline.End, strips)
 	processing.NodeActivity(graph, events, timeline.Start, timeline.End, strips)
+	cadences := processing.Cadences(events, 0)
+	rhythmOf := make(map[string]*processing.Cadence, len(cadences))
+	for _, c := range cadences {
+		rhythmOf[c.Name] = c
+	}
 
 	list, machine := sessions.Group(events)
 
 	return &derived{
 		held:     analysisBytes(len(events), copied),
 		events:   events,
-		report:   processing.Analyze(pids.Over(events)),
+		report:   processing.Analyze(folded),
 		graph:    graph,
 		timeline: timeline,
 		users:    users,
+		rhythmOf: rhythmOf,
+		signers:  processing.BuildSigners(events),
+		proctree: processing.BuildProcTree(folded),
 		sessions: list,
 		machine:  machine,
 		newest:   order(events),

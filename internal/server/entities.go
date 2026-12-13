@@ -9,6 +9,7 @@ import (
 	"github.com/drduh/mess/internal/classify"
 	"github.com/drduh/mess/internal/event"
 	"github.com/drduh/mess/internal/processing"
+	"github.com/drduh/mess/internal/profile"
 	"github.com/drduh/mess/internal/sessions"
 )
 
@@ -27,7 +28,18 @@ type detail struct {
 	Children []processing.Count `json:"children"`
 	Activity activity           `json:"activity"`
 	Samples  []event.Event      `json:"samples"`
-	Signals  []string           `json:"signals"`
+
+	Cadence *processing.Cadence `json:"cadence"`
+	Signals []string            `json:"signals"`
+	Profile *profile.Profile    `json:"profile"`
+
+	// what tends to run just before
+	Preceded []profile.Precede `json:"preceded"`
+
+	// who is responsible for the launches
+	Requesters []processing.Requester `json:"requesters"`
+	SelfMade   int                    `json:"selfMade"`
+	Unnamed    int                    `json:"unnamed"`
 }
 
 // activity is a track drawn against the whole window.
@@ -72,6 +84,7 @@ func (s *Server) handleNode(w http.ResponseWriter, r *http.Request) {
 	matches := func(e event.Event) bool {
 		return classify.Command(e.Path) == name || classify.Command(e.Image()) == name
 	}
+	who, self, unnamed := processing.Responsible(d.events, name, 4)
 
 	writeJSON(w, detail{
 		Node:     node,
@@ -84,8 +97,15 @@ func (s *Server) handleNode(w http.ResponseWriter, r *http.Request) {
 			Track: processing.TrackOf(d.events, name,
 				d.timeline.Start, d.timeline.End, d.timeline.Buckets, matches),
 		},
-		Samples: samples(d, matches, 15),
-		Signals: d.report.NamedIn(name),
+		Samples:  samples(d, matches, 15),
+		Cadence:  d.rhythmOf[name],
+		Signals:  d.report.NamedIn(name),
+		Profile:  profile.Of(d.events, name),
+		Preceded: profile.Preceded(d.events, name, 3),
+
+		Requesters: who,
+		SelfMade:   self,
+		Unnamed:    unnamed,
 	})
 }
 
@@ -194,4 +214,70 @@ func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 	}
 
 	http.Error(w, "no session "+raw+" in this window", http.StatusNotFound)
+}
+
+// handleSigning folds the capture into team, signing id and binary, by launches.
+func (s *Server) handleSigning(w http.ResponseWriter, r *http.Request) {
+	_, d, _ := s.view(r)
+	writeJSON(w, processing.ShareBy(d.events, r.URL.Query().Get("by")))
+}
+
+// signers is the two ways an identity can be grouped.
+type signers struct {
+	Teams   []*processing.Signer `json:"teams"`
+	Signs   []*processing.Signer `json:"signs"`
+	Started processing.Mix       `json:"started"`
+}
+
+func (s *Server) handleSigners(w http.ResponseWriter, r *http.Request) {
+	_, d, _ := s.view(r)
+	writeJSON(w, signers{
+		Teams:   d.signers.TeamList(),
+		Signs:   d.signers.SignList(),
+		Started: processing.StartedMix(d.events),
+	})
+}
+
+// signerDetail is one identity with its activity and recent events.
+type signerDetail struct {
+	Signer   *processing.Signer `json:"signer"`
+	Activity activity           `json:"activity"`
+	Samples  []event.Event      `json:"samples"`
+}
+
+func (s *Server) handleSigner(w http.ResponseWriter, r *http.Request) {
+	_, d, _ := s.view(r)
+	team := r.URL.Query().Get("team")
+	sign := r.URL.Query().Get("sign")
+
+	found := d.signers.Lookup(team, sign)
+	if found == nil {
+		http.Error(w, "no signing identity matching that request", http.StatusNotFound)
+		return
+	}
+
+	matches := found.Carries
+	writeJSON(w, signerDetail{
+		Signer: found,
+		Activity: activity{
+			Start:   d.timeline.Start,
+			End:     d.timeline.End,
+			Buckets: d.timeline.Buckets,
+			Track: processing.TrackOf(d.events, found.Key,
+				d.timeline.Start, d.timeline.End, d.timeline.Buckets, matches),
+		},
+		Samples: samples(d, matches, 15),
+	})
+}
+
+// processTree is the window's parentage, folded by name.
+type processTree struct {
+	processing.ProcTree
+	Start time.Time `json:"start"`
+	End   time.Time `json:"end"`
+}
+
+func (s *Server) handleProcesses(w http.ResponseWriter, r *http.Request) {
+	_, d, _ := s.view(r)
+	writeJSON(w, processTree{ProcTree: d.proctree, Start: d.timeline.Start, End: d.timeline.End})
 }
