@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/drduh/mess/internal/event"
+	"github.com/drduh/mess/internal/overview"
 	"github.com/drduh/mess/internal/processing"
 )
 
@@ -63,4 +64,11 @@ func tagged(d *derived, tags string) func(string) bool {
 
 		return false
 	}
+}
+
+// handleOverview assembles the primary report page.
+func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
+	snap, d, _ := s.view(r)
+	writeJSON(w, overview.Summarise(
+		d.events, d.sessions, d.graph, snap.loaded.Files, snap.loaded.BadTotal))
 }
