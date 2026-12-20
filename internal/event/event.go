@@ -99,3 +99,66 @@ func (e *Event) Audit() (uint32, bool) {
 	}
 	return *e.AUID, true
 }
+
+// HostOf is the host named in a capture file such as mess-v1-host-20261231120000.log.
+func HostOf(file string) string {
+	base := file
+	if i := strings.LastIndex(base, "/"); i >= 0 {
+		base = base[i+1:]
+	}
+
+	if i := strings.Index(base, "."); i >= 0 {
+		base = base[:i]
+	}
+
+	parts := strings.Split(base, "-")
+	if len(parts) < 2 {
+		return ""
+	}
+
+	parts = parts[1:]
+	kept := parts[:0]
+
+	for _, p := range parts {
+		if !allDigits(p) {
+			kept = append(kept, p)
+		}
+	}
+
+	parts = kept
+	if len(parts) > 1 && isVersion(parts[0]) {
+		parts = parts[1:]
+	}
+
+	return strings.Join(parts, "-")
+}
+
+// allDigits is whether s is a number and nothing else.
+func allDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+
+	return true
+}
+
+// isVersion is whether s is a format version: v and digits.
+func isVersion(s string) bool {
+	if len(s) < 2 || (s[0] != 'v' && s[0] != 'V') {
+		return false
+	}
+
+	for i := 1; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+
+	return true
+}
