@@ -15,7 +15,7 @@ import (
 	"github.com/drduh/mess/internal/sessions"
 )
 
-//go:embed static/*.html
+//go:embed static/*.html static/*.css static/*.js
 var assets embed.FS
 
 // How much detail the derived views carry.
