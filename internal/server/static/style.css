@@ -73,6 +73,8 @@ a:hover { color: var(--cyan); }
 
 .dim { color: var(--fg-dim); }
 
+.card .lead.dim { color: var(--fg-dim); }
+
 .frame {
   display: grid;
   grid-template-columns: max-content 1fr;
@@ -307,6 +309,16 @@ button.figure:hover b, button.figure:hover em { color: var(--cyan); }
 .card .health { margin: 0.7rem 0 0; color: var(--fg-dim); }
 .warn { color: var(--orange); }
 
+svg.chart .cell.system { fill: var(--blue); }
+svg.chart .cell.app    { fill: var(--cyan); }
+svg.chart .cell.person { fill: var(--green); }
+.pulse-legend { margin: 0.3rem 0 0; color: var(--fg-dim); display: flex; gap: 1.4rem; flex-wrap: wrap; }
+.pulse-legend b { color: var(--fg-strong); font-weight: 400; }
+i.swatch { display: inline-block; width: 0.7rem; height: 0.7rem; margin-right: 0.35rem; vertical-align: -1px; border-radius: 1px; }
+i.swatch.system { background: var(--blue); }
+i.swatch.app    { background: var(--cyan); }
+i.swatch.person { background: var(--green); }
+
 .figure.alert b { color: var(--orange); }
 
 .cards {
@@ -318,6 +330,8 @@ button.figure:hover b, button.figure:hover em { color: var(--cyan); }
   border-bottom: var(--rule);
 }
 
+#ovCards .card dd { max-width: none; }
+
 .card {
   border: 1px solid var(--line);
   border-left: 3px solid var(--line);
@@ -327,6 +341,7 @@ button.figure:hover b, button.figure:hover em { color: var(--cyan); }
   min-width: 0;
 }
 .card:hover { border-left-color: var(--accent); }
+.card h3:hover { color: var(--cyan); cursor: pointer; }
 .card h3 {
   display: flex;
   align-items: center;
@@ -339,12 +354,90 @@ button.figure:hover b, button.figure:hover em { color: var(--cyan); }
 }
 .cardmark { fill: none; stroke: var(--fg-dim); stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
 
+.card .bit { display: inline-block; margin-right: 1.1rem; white-space: nowrap; }
+
 .card .lead { margin: 0 0 0.5rem; color: var(--fg); }
 .card .lead b { color: var(--fg-strong); font-weight: 400; }
+.card .lead b.asroot { color: var(--orange); }
+.card dl {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  gap: 0.15rem 0.8rem;
+  margin: 0;
+  color: var(--fg-dim);
+}
+.card dt { min-width: 0; overflow-wrap: anywhere; }
+.card dd { margin: 0; max-width: var(--measure, 78ch); color: var(--fg); min-width: 0; overflow-wrap: anywhere; }
+.card code { font-size: inherit; }
 .card .more { display: flex; flex-wrap: wrap; gap: 1.1rem; margin: 0.5rem 0 0; }
+
+.vchips { display: flex; flex-wrap: wrap; gap: 0.35rem 0.5rem; margin: 0 0 0.5rem; }
+button.vchip {
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--third);
+  border-radius: 2px;
+  color: var(--fg);
+  background: transparent;
+  white-space: nowrap;
+}
+button.vchip b { color: var(--fg-strong); font-weight: 400; }
+button.vchip .n { color: var(--fg-dim); margin-left: 0.3rem; }
+button.vchip:hover, button.vchip:hover b { color: var(--cyan); }
+
+button.chip-mute {
+  padding: 0.1rem 0.5rem;
+  color: var(--fg-dim);
+  border-style: dashed;
+}
+
+button.chip-mute:hover { color: var(--red); border-color: var(--red); }
+
+code {
+  padding: 0 0.2rem;
+  color: var(--fg-strong);
+  background: var(--bg-alt);
+  border-radius: 2px;
+}
 
 button.link.warn { color: var(--orange); text-decoration: underline dotted; }
 button.link.warn:hover { color: var(--cyan); }
+
+.ovslot { cursor: grab; }
+.ovslot.shut .card > *:not(h3) { display: none; }
+.ovslot.shut .card { padding-bottom: 0.5rem; }
+button.dismiss {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  width: 1.4rem;
+  height: 1.4rem;
+  padding: 0;
+  font-size: 1rem;
+  line-height: 1;
+  color: var(--fg-dim);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 2px;
+}
+button.dismiss:hover, button.dismiss:focus-visible {
+  color: var(--orange);
+  border-color: var(--orange);
+}
+
+.card h3 > button.dismiss { margin-left: auto; }
+
+.accountbars { margin: 0 0 0.6rem; }
+button.row.arow[data-tone="root"] { color: var(--orange); }
+button.row.arow[data-tone="person"] { color: var(--green); }
+button.row.arow::before { background: currentColor; opacity: 0.16; }
+.accountbars .dim { margin-left: 0.4rem; font-size: 11px; color: var(--fg-dim); }
+
+.ovtray { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-top: 1rem; }
+
+.ovslot.dragging { opacity: 0.5; cursor: grabbing; }
+.ovslot.over > .card { outline: 2px dashed var(--accent); outline-offset: 2px; }
 
 .lampbox { cursor: help; }
 .lamp {
@@ -407,6 +500,9 @@ button.dial:not(.on):hover { opacity: 1; }
 button.modebadge[data-mode="light"] { color: var(--yellow); }
 button.modebadge[data-mode="dark"] { color: var(--fg-dim); }
 button.modebadge[data-mode="system"] { color: var(--fg); }
+button.maskbadge[data-level="0"] { color: var(--fg-dim); }
+button.maskbadge[data-level="1"] { color: var(--yellow); border-color: color-mix(in srgb, var(--yellow) 55%, var(--line)); }
+button.maskbadge[data-level="2"] { color: var(--orange); border-color: color-mix(in srgb, var(--orange) 55%, var(--line)); }
 button.maskbadge:hover { border-color: currentColor; }
 
 .range { position: relative; padding: 0; cursor: pointer; }
@@ -443,6 +539,60 @@ button.maskbadge:hover { border-color: currentColor; }
   background: color-mix(in srgb, var(--red) 12%, transparent);
 }
 
+.rank {
+  max-width: 46rem;
+  margin-bottom: 0.4rem;
+}
+
+.row {
+  position: relative;
+  display: flex;
+  gap: 0.9rem;
+  padding: 0.1rem 0.4rem;
+  text-align: left;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  white-space: nowrap;
+}
+
+.row::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--w, 0%);
+  background: var(--bar);
+  pointer-events: none;
+}
+
+.row .n {
+  position: relative;
+  min-width: 5.5rem;
+  text-align: right;
+  color: var(--fg-strong);
+}
+
+.row .k {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+button.row { cursor: pointer; }
+button.row:hover .k, button.row:hover .n { color: var(--cyan); }
+
+.empty { color: var(--fg-dim); padding: 0.1rem 0.4rem; }
+
+.tlhover {
+  height: 1.45rem;
+  max-width: none;
+  margin-top: 0.2rem;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 select {
   font: inherit;
   color: var(--fg-strong);
@@ -454,6 +604,23 @@ select {
 }
 
 select:hover, select:focus { border-color: var(--cyan); }
+
+svg.chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-width: 760px;
+  max-width: 1000px;
+}
+
+svg.chart.fit { max-width: none; }
+
+svg.chart .axis { font-size: 11px; fill: var(--fg-dim); }
+svg.chart.strip { min-width: 0; }
+
+svg.chart .hit { fill: transparent; }
+svg.chart .hit:hover { fill: var(--bg-alt); }
+svg.chart .grid   { stroke: var(--bg-alt); }
 
 button.link {
   padding: 0;

@@ -67,6 +67,7 @@ document.getElementById("autoDial").addEventListener("click", () => {
   refresh();
 });
 
+document.getElementById("maskNote").addEventListener("click", cycleMask);
 document.getElementById("modeBadge").addEventListener("click", cycleMode);
 
 document.getElementById("headSince").addEventListener("change", (ev) => {
@@ -74,6 +75,7 @@ document.getElementById("headSince").addEventListener("change", (ev) => {
 });
 
 function resetDerived() {
+  state.pulse = null;
   state.overview = null;
 }
 
@@ -83,6 +85,7 @@ const KEYS = [
   { key: "o", what: "Overview", do: () => goView("overview") },
   { key: "r", what: "reload", do: () => { refresh(); return true; } },
   { key: "t", what: "light, dark or system", do: () => { cycleMode(); return true; } },
+  { key: "m", what: "mask account names", do: () => { cycleMask(); return true; } },
   {
     key: "n", what: "show or hide the sidebar",
     do: () => {
@@ -327,6 +330,15 @@ function show(name) {
 
 const reshow = () => show(state.view || "overview");
 
+let lastWidth = window.innerWidth;
+let resizeTimer;
+window.addEventListener("resize", () => {
+  if (window.innerWidth === lastWidth) return;
+  lastWidth = window.innerWidth;
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(reshow, 200);
+});
+
 function keepPlace(redraw) {
   const main = document.getElementById("main");
   const at = main ? main.scrollTop : 0;
@@ -393,6 +405,7 @@ async function load() {
       notes: labels.notes || {},
     },
   });
+  seedUsers(state.nodes);
   return capture;
 }
 
@@ -430,6 +443,12 @@ async function waitForCapture() {
   loadFolded();
   setNav(recall("mess-nav", "true") !== "false");
   state.since = recall("mess-since", "");
+  const level = recall("mess-mask", "off");
+  state.mask = MASK_LEVELS.includes(level) ? level : "off";
+  showMaskBadge();
+  state.ovOrder = recall("mess-ov-order", "").split(",").filter(Boolean);
+  state.ovShut = recall("mess-ov-shut", "").split(",").filter(Boolean);
+  state.ovHide = recall("mess-ov-hide", "").split(",").filter(Boolean);
   setMode(recall("mess-mode", "system"));
   setAutoReload(Number(recall("mess-auto", "0")));
   try {

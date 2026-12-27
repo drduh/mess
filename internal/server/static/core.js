@@ -6,6 +6,7 @@ const state = {
   labels: { roles: {}, categories: {}, vocabulary: [], system: [], bits: null, bundles: {}, notes: {} },
   since: "", view: "overview", home: "overview", folded: new Set(), grouping: true,
   autoReload: 0, theme: "solarized", mode: "system", utc: false, timeFormat: "",
+  pulse: null, ovOrder: [], ovShut: [], ovHide: [], mask: "off",
 };
 
 const root = document.documentElement;
@@ -66,6 +67,7 @@ matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => {
 
 const SETTINGS = [
   "mess-since", "mess-auto", "mess-mode", "mess-nav", "mess-nav-folded",
+  "mess-ov-order", "mess-ov-shut", "mess-ov-hide", "mess-mask",
 ];
 
 function remember(key, value) {
@@ -97,6 +99,8 @@ function escapeHTML(s) {
 const num = (n) => (state.grouping === false
   ? String(Number(n))
   : Number(n).toLocaleString());
+
+const plural = (n, word) => `${num(n)} ${word}${n === 1 ? "" : "s"}`;
 
 function api(path) {
   if (!state.since) return path;
@@ -171,6 +175,68 @@ const pad = (n) => String(n).padStart(2, "0");
 
 const part = (d, unit) => (state.utc ? d[`getUTC${unit}`]() : d[`get${unit}`]());
 
+const USERS = new Map();
+
+const NOT_PEOPLE = new Set(["shared", "guest", "deleted users", ".localized"]);
+
+function shortHash(s) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(36).padStart(6, "0").slice(-6);
+}
+
+function maskLabel(name) {
+  if (NOT_PEOPLE.has(name.toLowerCase())) return name;
+  if (!USERS.has(name)) USERS.set(name, "user" + (USERS.size + 1));
+  return state.mask === "hashed" ? "user-" + shortHash(name) : USERS.get(name);
+}
+
+const NAME_RES = new Map();
+function nameRe(name) {
+  let re = NAME_RES.get(name);
+  if (!re) {
+    const quoted = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    re = new RegExp(`(^|[\\s=,:'"])${quoted}(?=$|[\\s,:'"])`, "g");
+    NAME_RES.set(name, re);
+  }
+  return re;
+}
+
+function uidKind(uid) {
+  const n = Number(uid);
+  if (n === 0) return "root";
+  return n >= 501 && n < 2 ** 31 ? "person" : "service"; // nobody is uid -2, logged unsigned
+}
+
+const who = (uid) => (Number(uid) === 0 ? "root" : String(uid));
+
+function seedUsers(nodes) {
+  const names = new Set();
+  for (const n of nodes) {
+    for (const c of [...(n.callerPaths || []), ...(n.imageArgs || [])]) {
+      const m = /\/Users\/([^/\s"']+)/.exec(c.key);
+      if (m && !NOT_PEOPLE.has(m[1].toLowerCase())) names.add(m[1]);
+    }
+  }
+  USERS.clear();
+  for (const name of [...names].sort()) USERS.set(name, "user" + (USERS.size + 1));
+}
+
+function mask(text) {
+  if (state.mask === "off") return text;
+  let out = text
+    .replace(/\/Users\/([^/\s"']+)/g, (_, name) => "/Users/" + maskLabel(name))
+    .replace(/(\/private)?\/var\/folders\/[A-Za-z0-9_]{2}\/[A-Za-z0-9_]+/g, "$1/var/folders/<tmp>");
+  for (const name of USERS.keys()) {
+    if (name.length < 3 || !out.includes(name)) continue;
+    out = out.replace(nameRe(name), (_, lead) => lead + maskLabel(name));
+  }
+  return out;
+}
+
 const STRF = {
   Y: (d) => part(d, "FullYear"),
   y: (d) => pad(part(d, "FullYear") % 100),
@@ -209,6 +275,26 @@ function stamp(at) {
   return strftime(d, state.timeFormat || DEFAULT_TIME);
 }
 
+const clock = (at) => strftime(asDate(at), "%H:%M:%S");
+
+function stampAxis(at) {
+  const d = asDate(at);
+  return `${DAYS[part(d, "Day")].slice(0, 3)} ${MONTHS[part(d, "Month")]} ${part(d, "Date")} ` +
+    `${pad(part(d, "Hours"))}:${pad(part(d, "Minutes"))}`;
+}
+
+function commandName(s) {
+  const base = s.slice(s.lastIndexOf("/") + 1);
+  return base.startsWith("-") ? base.slice(1) : base;
+}
+
+function short(s, n = 62) {
+  s = mask(s);
+  return s.length <= n ? s : "..." + s.slice(3 - n);
+}
+
+const bundleName = (id) => (id ? id.split(".").pop() : "");
+
 function since(when, ref) {
   const then = new Date(when).getTime();
   if (!Number.isFinite(then)) return null;
@@ -219,4 +305,38 @@ function agoWords(when, ref = Date.now()) {
   const s = since(when, ref);
   if (s === null) return "";
   return s < JUST_NOW ? "just now" : `${duration(s, "words")} ago`;
+}
+
+function agoShort(when) {
+  const s = since(when, Date.now());
+  if (s === null) return "";
+  return s < JUST_NOW ? "just now" : `${duration(s, "short")} ago`;
+}
+
+const MASK_LEVELS = ["off", "numbered", "hashed"];
+
+const MASK_GLYPHS = [
+  `<circle cx="8" cy="5.4" r="2.6"/><path d="M2.9 13.6c0-2.6 2.3-4.2 5.1-4.2s5.1 1.6 5.1 4.2"/>`,
+  `<circle cx="8" cy="5.4" r="2.6"/><path d="M2.9 13.6c0-2.6 2.3-4.2 5.1-4.2s5.1 1.6 5.1 4.2"/><path d="M5.4 5.4h5.2"/>`,
+  `<circle cx="8" cy="5.4" r="2.6"/><path d="M2.9 13.6c0-2.6 2.3-4.2 5.1-4.2s5.1 1.6 5.1 4.2"/><path d="M5.6 3.4l4.8 4"/><path d="M10.4 3.4l-4.8 4"/>`,
+];
+
+function showMaskBadge() {
+  const note = document.getElementById("maskNote");
+  const level = MASK_LEVELS.indexOf(state.mask);
+  const label = `Name mask: ${state.mask}`;
+  note.dataset.level = level;
+  note.title = label;
+  note.setAttribute("aria-label", label);
+  note.innerHTML = `<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"
+    fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"
+    >${MASK_GLYPHS[level]}</svg>`;
+}
+
+function cycleMask() {
+  const i = MASK_LEVELS.indexOf(state.mask);
+  state.mask = MASK_LEVELS[(i + 1) % MASK_LEVELS.length];
+  remember("mess-mask", state.mask);
+  showMaskBadge();
+  reshow();
 }
