@@ -6,8 +6,11 @@ function facts(pairs) {
   return rows ? `<dl>${rows}</dl>` : "";
 }
 
-function uidLink(key) {
-  const uid = key.replace(/^uid\s+/, "");
-  return `<button class="link" data-uid="${escapeHTML(uid)}" title="uid ${escapeHTML(uid)}, ${uidKind(uid)}">${
-    escapeHTML(who(uid))}</button>`;
+const partNote = (part) => (state.failed[part]
+  ? `<span class="warn">Read failed: ${escapeHTML(state.failed[part])}</span>` : "Loading");
+
+function eventsLink(query, label) {
+  return `<button type="button" class="link" data-events="${escapeHTML(query)}">${escapeHTML(String(label))}</button>`;
 }
+
+const uidLink = (uid) => eventsLink(`uid:${uid}`, who(uid));

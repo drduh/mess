@@ -23,17 +23,33 @@ function hitColumns(buckets, x0, cw, height) {
   return out;
 }
 
-function wireColumns(svg, { start, end, buckets, counts, note, detail }) {
+function timeAxis(start, end, x0, cw, plot, y) {
+  const from = new Date(start).getTime(), span = new Date(end).getTime() - from;
+  let axis = "";
+  for (let i = 0; i <= 4; i++) {
+    const x = x0 + (cw / 4) * i;
+    axis += `<line x1="${x}" y1="0" x2="${x}" y2="${plot}" class="grid"></line>
+      <text x="${x}" y="${y}" class="axis"
+      text-anchor="${i === 0 ? "start" : i === 4 ? "end" : "middle"}">${stampAxis(new Date(from + (span / 4) * i))}</text>`;
+  }
+  return axis;
+}
+
+function wireColumns(svg, { start, end, buckets, counts, note, detail, onPick }) {
   const caption = note.innerHTML;
   svg.addEventListener("mousemove", (ev) => {
     const hit = ev.target.closest(".hit");
     if (!hit) return;
     const i = Number(hit.dataset.col);
-    const more = detail(i);
+    const more = detail ? detail(i) : "";
     note.innerHTML = `<b>${spanText(columnSpan(start, end, buckets, i))}</b>
       &middot; ${plural(counts[i], "event")}${more ? " &middot; " + more : ""}`;
   });
   svg.addEventListener("mouseleave", () => { note.innerHTML = caption; });
+  svg.addEventListener("click", (ev) => {
+    const hit = ev.target.closest(".hit");
+    if (hit) onPick(columnSpan(start, end, buckets, Number(hit.dataset.col)));
+  });
 }
 
 function chartWidth(host) {

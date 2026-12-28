@@ -34,24 +34,32 @@ function helloCard(r) {
     <div class="figures">${overviewFigures(r, state.overview)}</div>
     ${(() => { const line = healthLine(state.overview);
       return line ? `<p class="health">${line}</p>` : ""; })()}
-    <p class="more"><button class="link" data-goto="health">Coverage &rarr;</button></p>
   </section>`;
 }
 
 function activityCard() {
   return `<section class="card">${cardHead("activity", "Activity")}
-    <div id="pulse"><p class="empty">Loading</p></div>
-    <p class="more"><button class="link" data-goto="timeline">Timeline &rarr;</button></p>
+    <div id="pulse"><p class="empty">${partNote("pulse")}</p></div>
   </section>`;
 }
 
 function waiting(mark, title) {
   return `<section class="card">${cardHead(mark, title)}
-    <p class="lead dim">Loading</p></section>`;
+    <p class="lead dim">${partNote("overview")}</p></section>`;
 }
 
-async function loadPulse() {
-  state.pulse = await fetch(api("/api/timeline")).then((r) => r.json());
+async function loadCards(part, path) {
+  const url = api(path);
+  let data = null, failure;
+  try {
+    data = await getJSON(url);
+  } catch (err) {
+    failure = err;
+  }
+  if (url !== api(path)) return;
+  state[part] = data;
+  setFailed(part, failure);
+  renderOverviewParts();
 }
 
 function renderPulse() {
@@ -65,7 +73,6 @@ function renderPulse() {
 
   const W = chartWidth(host), H = 78, plot = 54, x0 = 4, cw = W - 8;
   const bw = cw / t.buckets;
-  const startMs = new Date(t.start).getTime(), endMs = new Date(t.end).getTime();
 
   let bars = "";
   t.total.forEach((count, i) => {
@@ -81,15 +88,6 @@ function renderPulse() {
     }
   });
 
-  let axis = "";
-  for (let i = 0; i <= 4; i++) {
-    const x = x0 + (cw / 4) * i;
-    const when = new Date(startMs + ((endMs - startMs) / 4) * i);
-    axis += `<line x1="${x}" y1="0" x2="${x}" y2="${plot}" class="grid"></line>
-      <text x="${x}" y="${H - 6}" class="axis"
-      text-anchor="${i === 0 ? "start" : i === 4 ? "end" : "middle"}">${stampAxis(when)}</text>`;
-  }
-
   const sum = (counts) => counts.reduce((a, b) => a + b, 0);
   const total = sum(t.total);
   const legend = [["person", "people"], ["app", "apps"], ["system", "system"]].map(([kind, label]) => {
@@ -104,7 +102,7 @@ function renderPulse() {
 
   host.innerHTML = `<svg id="pulseChart" class="chart strip fit"
     viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMinYMin meet"
-    >${axis}${bars}${hitColumns(t.buckets, x0, cw, plot)}</svg>
+    >${timeAxis(t.start, t.end, x0, cw, plot, H - 6)}${bars}${hitColumns(t.buckets, x0, cw, plot)}</svg>
     <p class="pulse-legend">${legend}</p>
     <p class="note tlhover" id="pulseNote">One column per ${typedSpan(t.seconds)}. Busiest ${peakSpan}: ${num(t.peak)} events, mostly ${busiest}.</p>`;
 
@@ -112,11 +110,8 @@ function renderPulse() {
     start: t.start, end: t.end, buckets: t.buckets, counts: t.total,
     note: document.getElementById("pulseNote"),
     detail: (i) => t.top[i].map((c) => `${escapeHTML(c.key)} ${num(c.n)}`).join(", "),
+    onPick: (span) => askEvents("", span),
   });
-}
-
-async function loadOverview() {
-  state.overview = await fetch(api("/api/overview")).then((r) => r.json());
 }
 
 const MISSING_PCT = 5;
@@ -133,11 +128,11 @@ function overviewFigures(r, o) {
   const missing = h ? missingShare(h) : 0;
   return [
     figure(r.total, "exec events", "events"),
-    figure(rootEvents(), "as root", "users"),
-    o ? figure(o.people.sessions, "sessions", "sessions") : blankFigure("sessions"),
-    o ? figure(o.vendors.length, o.vendors.length === 1 ? "vendor" : "vendors", "provenance") : blankFigure("vendors"),
+    figure(rootEvents(), "as root"),
+    o ? figure(o.people.sessions, "sessions") : blankFigure("sessions"),
+    o ? figure(o.vendors.length, o.vendors.length === 1 ? "vendor" : "vendors") : blankFigure("vendors"),
     h && missing > MISSING_PCT
-      ? figure(num(h.dropped), "missing events", "health", "alert") : "",
+      ? figure(num(h.dropped), "missing events", "", "alert") : "",
   ].join("");
 }
 
@@ -150,7 +145,7 @@ function healthLine(o) {
       : h.withTarget ? `<span class="warn">${num(h.withTarget)} of ${num(h.events)} events have a target</span>`
       : `<span class="warn">no targets (older log format)</span>`,
     h.sequenced ? "" : `<span class="dim">no sequence numbers</span>`,
-    h.bad ? `<button type="button" class="link warn" data-goto="health">skipped ${num(h.bad)} unreadable ${h.bad === 1 ? "line" : "lines"}</button>` : "",
+    h.bad ? `<span class="warn">skipped ${num(h.bad)} unreadable ${h.bad === 1 ? "line" : "lines"}</span>` : "",
   ].filter(Boolean);
   return parts.join(" &middot; ");
 }
@@ -175,7 +170,7 @@ function accountBars() {
   if (!users.length) return "";
   const max = Math.max(1, users[0].events);
   return `<div class="rank accountbars">${users.map((u) => `
-    <button type="button" class="row arow" data-user="${u.uid}" data-tone="${uidKind(u.uid)}"
+    <button type="button" class="row arow" data-events="uid:${u.uid}" data-tone="${uidKind(u.uid)}"
       style="--w:${Math.max(1, (u.events / max) * 100).toFixed(1)}%" title="${plural(u.events, "event")}">
       <span class="n">${num(u.events)}</span>
       <span class="k">${escapeHTML(who(u.uid))}</span>
@@ -188,7 +183,7 @@ function latestCommand(l) {
   const line = `${commandName(l.script || l.image)} ${short(args)}`.trim();
   return `<code>${escapeHTML(line)}</code>
     <span class="dim">${agoShort(l.time)}${l.tty ? ", " + escapeHTML(l.tty.replace("/dev/", "")) : ""}</span>
-    <button class="link" data-open-session="${l.sid}">open</button>`;
+    ${eventsLink(`sid:${l.sid}`, "open")}`;
 }
 
 function peopleCard(o) {
@@ -204,18 +199,17 @@ function peopleCard(o) {
     <p class="lead">${lead}</p>
     ${accountBars()}
     ${facts([
-      ["as root by", p.rootBy.map((c) => `${uidLink(c.key)} <span class="dim">&times;${num(c.n)}</span>`).join(", ")],
+      ["as root by", p.rootBy.map((c) => `${uidLink(c.key.replace("uid ", ""))} <span class="dim">&times;${num(c.n)}</span>`).join(", ")],
       ["over ssh", p.remote ? plural(p.remote, "session") : ""],
       ["terminals", p.terminals.map((c) => `${escapeHTML(bundleName(c.key))} <span class="dim">${num(c.n)}</span>`).join(", ")],
       ["latest", p.latest ? latestCommand(p.latest) : ""],
-    ])}
-    <p class="more"><button class="link" data-goto="sessions">Sessions &rarr;</button></p></section>`;
+    ])}</section>`;
 }
 
 function softwareCard(o) {
   const s = o.started;
   const vendors = o.vendors.map((v) =>
-    `<button class="vchip" data-events-query="team:${escapeHTML(v.team)}" title="Show events">
+    `<button class="vchip" data-events="team:${escapeHTML(v.team)}">
       <b>${escapeHTML(v.label)}</b> <span class="dim">${escapeHTML(v.team)}</span> <span class="n">${num(v.n)}</span></button>`).join("");
   return `<section class="card">${cardHead("software", "Software")}
     <p class="lead"><b>${num(s.third)}</b> third-party${
@@ -223,12 +217,11 @@ function softwareCard(o) {
     ${vendors ? `<div class="vchips">${vendors}</div>` : ""}
     ${facts([
       ["apps active", o.apps.map((c) => `<span title="${escapeHTML(c.key)}">${escapeHTML(bundleName(c.key))}</span>`).join(", ")],
-    ])}
-    <p class="more"><button class="link" data-goto="provenance">Provenance &rarr;</button></p></section>`;
+    ])}</section>`;
 }
 
 function changesCard(o) {
-  const binary = (name) => `<button class="link" data-go="${escapeHTML(name)}">${escapeHTML(name)}</button>`;
+  const binary = (name) => eventsLink(searchTerm("started", name), name);
   const arrived = o.arrived.slice(0, 6).map((a) =>
     `<span class="bit">${binary(a.name)} <span class="dim">${escapeHTML(a.kind)} ${clock(a.first)}</span></span>`).join("");
   const more = o.arrived.length > 6 ? `<span class="bit dim">and ${num(o.arrived.length - 6)} more</span>` : "";
@@ -242,8 +235,7 @@ function changesCard(o) {
     ${facts([
       ["new", arrived + more],
       ["changed", changed],
-    ])}
-    <p class="more"><button class="link" data-goto="changes">Changes &rarr;</button></p></section>`;
+    ])}</section>`;
 }
 
 const OV_CARDS = {
@@ -352,12 +344,10 @@ const summaryView = {
     return `<div class="cards" id="ovCards">${overviewCards(state.overview, r)}</div>
     <p class="note ovtray" id="ovTray">${overviewTray()}</p>`;
   },
-  async mount() {
+  mount() {
     wireCards();
-    const need = [];
-    if (!state.pulse) need.push(loadPulse());
-    if (!state.overview) need.push(loadOverview());
-    await Promise.all(need);
-    renderOverviewParts();
+    renderPulse();
+    if (!state.pulse) loadCards("pulse", "/api/timeline");
+    if (!state.overview) loadCards("overview", "/api/overview");
   },
 };

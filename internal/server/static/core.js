@@ -2,11 +2,13 @@
 
 const state = {
   capture: null, report: null, overview: null,
-  nodes: [], users: [], origins: {}, window: null,
+  nodes: [], byName: new Map(), users: [], origins: {}, window: null,
   labels: { roles: {}, categories: {}, vocabulary: [], system: [], bits: null, bundles: {}, notes: {} },
   since: "", view: "overview", home: "overview", folded: new Set(), grouping: true,
   autoReload: 0, theme: "solarized", mode: "system", utc: false, timeFormat: "",
   pulse: null, ovOrder: [], ovShut: [], ovHide: [], mask: "off",
+  failed: {}, stream: null, eventQuery: "", eventRange: null, eventOpen: new Set(),
+  eventCols: [], eventTags: true, eventSort: { col: "time", dir: "desc" },
 };
 
 const root = document.documentElement;
@@ -68,6 +70,7 @@ matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => {
 const SETTINGS = [
   "mess-since", "mess-auto", "mess-mode", "mess-nav", "mess-nav-folded",
   "mess-ov-order", "mess-ov-shut", "mess-ov-hide", "mess-mask",
+  "mess-event-cols", "mess-event-sort", "mess-event-tags",
 ];
 
 function remember(key, value) {
@@ -292,6 +295,41 @@ function short(s, n = 62) {
   s = mask(s);
   return s.length <= n ? s : "..." + s.slice(3 - n);
 }
+
+const searchTerm = (field, value) => `${field}:${/\s/.test(value) ? `"${value}"` : value}`;
+
+const startedPath = (e) => (e.tgt ? e.tgt.path : (e.cmd || [])[0] || e.path);
+
+const signingOf = (e) => e.tgt || e;
+
+const binaryNamed = (name) => state.byName.get(name) || {};
+
+const catTag = (cat) => (cat ? ` <span class="cat">${escapeHTML(cat)}</span>` : "");
+
+const roleTag = (role) => (role ? ` <span class="role" data-role="${role}">${role}</span>` : "");
+
+const archName = (cpu) => state.labels.bits.arch[cpu] || `cpu ${cpu}`;
+
+const bitNames = (value, table) => table.filter((b) => value & b.bit).map((b) => b.name);
+
+const SIGNING_LABELS = {
+  adhoc: "ad-hoc", hardened: "hardened runtime", libraryValid: "library validation",
+  debuggable: "debuggable", linkerSigned: "linker-signed", platform: "platform",
+};
+
+function signingStates({ cs, sys }) {
+  return Object.entries(state.labels.bits.signing)
+    .filter(([k, bit]) => cs & bit && !(sys && k === "platform"))
+    .map(([k]) => SIGNING_LABELS[k] || k);
+}
+
+function bytesText(n) {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 ** 2) return `${Math.round(n / 1024)} KB`;
+  return `${(n / 1024 ** 2).toFixed(1)} MB`;
+}
+
+const octalMode = (mode) => (mode & 0o7777).toString(8).padStart(4, "0");
 
 const bundleName = (id) => (id ? id.split(".").pop() : "");
 

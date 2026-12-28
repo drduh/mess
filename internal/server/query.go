@@ -2,6 +2,7 @@
 package server
 
 import (
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -39,10 +40,14 @@ type query struct {
 	keep, drop clauses
 }
 
+// termRE matches one term, with any quoted spaces in it.
+var termRE = regexp.MustCompile(`(?:[^\s"]|"[^"]*"?)+`)
+
 // parseQuery splits a query into keep and drop clauses.
 func parseQuery(raw string) query {
 	var q query
-	for _, term := range strings.Fields(raw) {
+	for _, term := range termRE.FindAllString(raw, -1) {
+		term = strings.ReplaceAll(term, `"`, "")
 		into := &q.keep
 		if rest, cut := strings.CutPrefix(term, "-"); cut && strings.Contains(rest, ":") {
 			into, term = &q.drop, rest

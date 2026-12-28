@@ -2,4 +2,5 @@
 
 const views = {
   overview: summaryView,
+  events: eventsView,
 };

@@ -10,22 +10,43 @@ const HEALTH = {
 let lastRead = 0;
 let lastHealth = { kind: "wait", detail: "" };
 
-function healthTitle() {
-  const when = lastRead ? ` Last read ${agoWords(lastRead)}.` : "";
-  const detail = lastHealth.detail ? ` ${lastHealth.detail}` : "";
-  return `${HEALTH[lastHealth.kind]}.${when}${detail}`;
+function health() {
+  const [failed] = Object.values(state.failed);
+  return failed && lastHealth.kind === "ok" ? { kind: "warn", detail: failed } : lastHealth;
 }
 
-function setHealth(kind, detail) {
+function healthTitle() {
+  const { kind, detail } = health();
+  const when = lastRead ? ` Last read ${agoWords(lastRead)}.` : "";
+  return `${HEALTH[kind]}.${when}${detail ? ` ${detail}` : ""}`;
+}
+
+function drawHealth() {
+  const { kind } = health();
   const lamp = document.getElementById("health");
-  if (!lamp) return;
-  const head = document.getElementById("capture");
-  if (head) head.classList.toggle("waiting", kind === "wait");
+  document.getElementById("capture").classList.toggle("waiting", kind === "wait");
   lamp.className = `lamp ${kind}`;
   lamp.setAttribute("aria-label", HEALTH[kind]);
-  const box = lamp.closest(".lampbox") || lamp;
-  lastHealth = { kind, detail: detail || "" };
-  box.title = healthTitle();
+  lamp.closest(".lampbox").title = healthTitle();
+}
+
+function setHealth(kind, detail = "") {
+  lastHealth = { kind, detail };
+  drawHealth();
+}
+
+function setFailed(part, err) {
+  if (err) state.failed[part] = err.message;
+  else delete state.failed[part];
+  drawHealth();
+}
+
+function readFailed(err) {
+  const head = document.getElementById("capture");
+  head.textContent = `Read failed: ${err.message}`;
+  head.classList.add("failed");
+  if (err.offline) setHealth("down");
+  else setHealth("warn", err.message);
 }
 
 document.addEventListener("pointerenter", (ev) => {
@@ -42,24 +63,17 @@ function describe(capture) {
 }
 
 async function refresh() {
-  let answered = false;
   try {
-    const res = await fetch(api("/api/reload"), { method: "POST", headers: { "X-Mess": "reload" } });
-    answered = true;
-    if (!res.ok) throw new Error((await res.text()).trim() || res.statusText);
-
-    describe(await res.json());
-    await load();
-    resetDerived();
-    keepPlace(() => show(viewFromHash()));
-    lastRead = Date.now();
-    setHealth("ok");
+    await getJSON(api("/api/reload"), { method: "POST", headers: { "X-Mess": "reload" } });
+    describe(await load());
   } catch (err) {
-    const head = document.getElementById("capture");
-    head.textContent = "reload failed: " + err.message;
-    head.classList.add("failed");
-    setHealth(answered ? "warn" : "down", err.message);
+    readFailed(err);
+    return;
   }
+  resetDerived();
+  keepPlace(() => show(viewFromHash()));
+  lastRead = Date.now();
+  setHealth("ok");
 }
 
 document.getElementById("autoDial").addEventListener("click", () => {
@@ -77,12 +91,24 @@ document.getElementById("headSince").addEventListener("change", (ev) => {
 function resetDerived() {
   state.pulse = null;
   state.overview = null;
+  state.stream = null;
+  state.failed = {};
 }
 
 const KEYS = [
   { key: "?", what: "this list", do: () => { showKeys(!keysOpen()); return true; } },
   { key: "Esc", what: "close this list" },
+  {
+    key: "/", what: "search",
+    do: () => {
+      const box = document.querySelector("#main input[type=search]");
+      if (!box) return false;
+      box.select();
+      return true;
+    },
+  },
   { key: "o", what: "Overview", do: () => goView("overview") },
+  { key: "e", what: "Events", do: () => goView("events") },
   { key: "r", what: "reload", do: () => { refresh(); return true; } },
   { key: "t", what: "light, dark or system", do: () => { cycleMode(); return true; } },
   { key: "m", what: "mask account names", do: () => { cycleMask(); return true; } },
@@ -192,40 +218,29 @@ navToggle.addEventListener("click", () => {
   reshow();
 });
 
-async function applyWindow(raw) {
-  const typed = raw.trim();
-  if (typed === state.since) return;
+async function applyWindow(since) {
+  if (since === state.since) return;
 
-  const sinceBox = document.getElementById("since");
+  const pick = document.getElementById("headSince");
   const previous = state.since;
-  state.since = typed;
-  if (sinceBox) {
-    sinceBox.disabled = true;
-    sinceBox.classList.remove("bad");
-  }
-  let answered = false;
-  setBusy(true, typed ? `last ${typed}` : "all events");
+  state.since = since;
+  pick.disabled = true;
+  setBusy(true, since ? `last ${since}` : "all events");
   try {
-    const res = await fetch(api("/api/capture"));
-    answered = true;
-    if (!res.ok) throw new Error((await res.text()).trim() || res.statusText);
-    describe(await res.json());
-    remember("mess-since", typed);
-    await load();
-    resetDerived();
-    reshow();
+    describe(await load());
   } catch (err) {
     state.since = previous;
-    setHealth(answered ? "warn" : "down", err.message);
-    if (sinceBox) sinceBox.classList.add("bad");
-    const head = document.getElementById("capture");
-    head.textContent = err.message;
-    head.classList.add("failed");
+    readFailed(err);
+    return;
   } finally {
-    if (sinceBox) sinceBox.disabled = false;
+    pick.disabled = false;
     setBusy(false);
     showRange();
   }
+  remember("mess-since", since);
+  resetDerived();
+  reshow();
+  setHealth("ok");
 }
 
 const HEAD_RANGES = ["", "15m", "1h", "6h", "12h", "24h", "3d", "7d"];
@@ -238,7 +253,7 @@ function showRange() {
     `<option value="${escapeHTML(v)}"${v === state.since ? " selected" : ""}>${v ? escapeHTML(v) : "all"}</option>`).join("");
   const cap = state.capture || {};
   const wrap = pick.closest(".range");
-  if (wrap && cap.first && cap.last) {
+  if (wrap && cap.events) {
     wrap.title = `${stamp(cap.first)} to ${stamp(cap.last)}`;
   }
 }
@@ -318,6 +333,7 @@ function viewFromHash() {
 }
 
 function show(name) {
+  if (!state.report) return;
   const view = views[name] ? name : "overview";
   state.view = view;
   for (const a of document.querySelectorAll("nav a")) {
@@ -350,6 +366,11 @@ function keepPlace(redraw) {
 }
 
 document.addEventListener("click", async (ev) => {
+  const events = ev.target.closest("[data-events]");
+  if (events) {
+    askEvents(events.dataset.events);
+    return;
+  }
   const goto = ev.target.closest("[data-goto]");
   if (goto) {
     const view = goto.dataset.goto;
@@ -374,8 +395,10 @@ document.addEventListener("click", async (ev) => {
   }
 });
 
-async function getJSON(url) {
-  const res = await fetch(url);
+async function getJSON(url, options) {
+  const res = await fetch(url, options).catch(() => {
+    throw Object.assign(new Error("no connection"), { offline: true });
+  });
   if (!res.ok) throw new Error((await res.text()).trim() || res.statusText);
   return res.json();
 }
@@ -405,6 +428,7 @@ async function load() {
       notes: labels.notes || {},
     },
   });
+  state.byName = new Map(state.nodes.map((n) => [n.name, n]));
   seedUsers(state.nodes);
   return capture;
 }
@@ -418,22 +442,16 @@ function setBusy(on, what) {
   document.body.classList.toggle("busy", !!on);
   const note = document.getElementById("loadNote");
   if (note && what) note.textContent = what;
-  if (on) {
-    if (lastHealth.kind === "ok") setHealth("wait");
-  } else if (lastHealth.kind === "wait") {
-    setHealth("ok");
-  }
+  if (on && lastHealth.kind === "ok") setHealth("wait");
 }
 
 async function waitForCapture() {
-  const every = 400, giveUpAfter = 120000;
-  const until = Date.now() + giveUpAfter;
   for (;;) {
     try {
       return await load();
     } catch (err) {
-      if (!String(err.message).includes("reading the capture") || Date.now() > until) throw err;
-      await new Promise((go) => setTimeout(go, every));
+      if (!err.message.includes("reading the capture")) throw err;
+      await new Promise((go) => setTimeout(go, 400));
     }
   }
 }
@@ -449,16 +467,25 @@ async function waitForCapture() {
   state.ovOrder = recall("mess-ov-order", "").split(",").filter(Boolean);
   state.ovShut = recall("mess-ov-shut", "").split(",").filter(Boolean);
   state.ovHide = recall("mess-ov-hide", "").split(",").filter(Boolean);
+  const cols = recall("mess-event-cols", "").split(",").filter((k) => EVENT_COLS[k]);
+  state.eventCols = cols.length ? cols : EVENT_COL_DEFAULT;
+  const [col, dir] = recall("mess-event-sort", "").split(":");
+  if (EVENT_COLS[col]) state.eventSort = { col, dir };
+  state.eventTags = recall("mess-event-tags", "true") !== "false";
   setMode(recall("mess-mode", "system"));
   setAutoReload(Number(recall("mess-auto", "0")));
+  renderNav();
+  showRange();
   try {
     describe(await waitForCapture());
-    lastRead = Date.now();
-    setHealth("ok");
+  } catch (err) {
+    readFailed(err);
+    document.getElementById("main").innerHTML = `<p class="empty">Read failed: ${escapeHTML(err.message)}</p>`;
+    return;
   } finally {
     setBusy(false);
   }
-
-  renderNav();
+  lastRead = Date.now();
+  setHealth("ok");
   show(viewFromHash());
 })();
