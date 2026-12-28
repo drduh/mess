@@ -18,6 +18,17 @@ function rootEvents() {
   return (state.users || []).filter((u) => u.uid === 0).reduce((a, u) => a + u.events, 0);
 }
 
+function investigateCard() {
+  const cues = signalsOn().filter((s) => s.tier !== "context" && liveRows(s).length)
+    .sort((a, b) => a.tier.localeCompare(b.tier) || liveRows(b).length - liveRows(a).length)
+    .map((s) => `<button type="button" class="link ${s.tier}" data-signals="sig-${s.id}"
+      ><b>${num(liveRows(s).length)}</b> ${escapeHTML(s.title)}</button>`).join("");
+  return `<section class="card">${cardHead("investigate", "Investigate")}
+    ${cues ? `<div class="cues">${cues}</div>` : `<p class="lead dim">No alerts or notices</p>`}
+    <p class="more"><button class="link" data-goto="signals">Signals &rarr;</button></p>
+  </section>`;
+}
+
 function captureHost() {
   const hosts = ((state.overview || {}).health || {}).hosts || [];
   return hosts.length === 1 ? hosts[0] : "";
@@ -151,6 +162,7 @@ function healthLine(o) {
 }
 
 const CARD_MARKS = {
+  investigate: `<path d="M4 14.2V2 M4 2.8h8.6l-1.8 2.7 1.8 2.7H4"/>`,
   people: `<path d="M8 8a2.6 2.6 0 1 0 0-5.2A2.6 2.6 0 0 0 8 8Z M3 13.5c0-2.4 2.2-3.8 5-3.8s5 1.4 5 3.8"/>`,
   software: `<path d="M2.5 4.5h11v7h-11z M5 7.5l1.6 1.6L5 10.7 M8.6 10.7h2.4"/>`,
   changes: `<path d="M3 9.5a5 5 0 0 1 8.6-3.4 M13 6.5a5 5 0 0 1-8.6 3.4 M11.6 3.4v2.7H8.9 M4.4 12.6V9.9h2.7"/>`,
@@ -241,6 +253,7 @@ function changesCard(o) {
 const OV_CARDS = {
   hello: { label: "Greetings", build: (o, r) => helloCard(r) },
   activity: { label: "Activity", build: () => activityCard() },
+  investigate: { label: "Investigate", build: () => investigateCard() },
   people: { label: "People", build: (o) => (o ? peopleCard(o) : waiting("people", "People")) },
   software: { label: "Software", build: (o) => (o ? softwareCard(o) : waiting("software", "Software")) },
   changes: { label: "Changes", build: (o) => (o ? changesCard(o) : waiting("changes", "Changes")) },

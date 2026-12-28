@@ -108,6 +108,7 @@ const KEYS = [
     },
   },
   { key: "o", what: "Overview", do: () => goView("overview") },
+  { key: "s", what: "Signals", do: () => goView("signals") },
   { key: "e", what: "Events", do: () => goView("events") },
   { key: "r", what: "reload", do: () => { refresh(); return true; } },
   { key: "t", what: "light, dark or system", do: () => { cycleMode(); return true; } },
@@ -342,6 +343,7 @@ function show(name) {
   document.getElementById("main").innerHTML =
     views[view].render(state.report);
   if (views[view].mount) views[view].mount();
+  showAlerts();
 }
 
 const reshow = () => show(state.view || "overview");
@@ -369,6 +371,11 @@ document.addEventListener("click", async (ev) => {
   const events = ev.target.closest("[data-events]");
   if (events) {
     askEvents(events.dataset.events);
+    return;
+  }
+  const signals = ev.target.closest("[data-signals]");
+  if (signals) {
+    showSignals(signals.dataset.signals);
     return;
   }
   const goto = ev.target.closest("[data-goto]");
@@ -414,6 +421,7 @@ async function load() {
   ]);
   Object.assign(state, {
     capture, report,
+    signals: report.signals || [],
     nodes: nodes.nodes || [],
     users: users.users || [],
     window: { start: nodes.start, end: nodes.end, buckets: nodes.buckets },
@@ -472,6 +480,10 @@ async function waitForCapture() {
   const [col, dir] = recall("mess-event-sort", "").split(":");
   if (EVENT_COLS[col]) state.eventSort = { col, dir };
   state.eventTags = recall("mess-event-tags", "true") !== "false";
+  state.mutes = recallList("mess-mutes");
+  state.acks = new Set(recallList("mess-acks"));
+  state.sigOff = recallList("mess-signals-off");
+  state.hideSystem = recall("mess-hide-system", "true") !== "false";
   setMode(recall("mess-mode", "system"));
   setAutoReload(Number(recall("mess-auto", "0")));
   renderNav();

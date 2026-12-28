@@ -1,9 +1,11 @@
 "use strict";
 
+const spanMs = (start, end) => new Date(end) - new Date(start) || 1000;
+
 function columnSpan(start, end, buckets, i) {
-  const from = new Date(start).getTime();
-  const width = (new Date(end).getTime() - from) / buckets;
-  return { from: new Date(from + i * width), to: new Date(from + (i + 1) * width) };
+  const from = new Date(start).getTime(), width = spanMs(start, end) / buckets;
+  const includeEnd = i === buckets - 1 ? 1 : 0;
+  return { from: new Date(from + i * width), to: new Date(from + (i + 1) * width + includeEnd) };
 }
 
 function spanText(span) {
@@ -21,6 +23,15 @@ function hitColumns(buckets, x0, cw, height) {
       width="${bw.toFixed(2)}" height="${height}"></rect>`;
   }
   return out;
+}
+
+function spark(counts) {
+  const peak = Math.max(...counts);
+  const bars = counts.map((n, i) => {
+    const h = Math.max(0.12, n / peak);
+    return n ? `<rect x="${i}" y="${(1 - h).toFixed(2)}" width="0.8" height="${h.toFixed(2)}"></rect>` : "";
+  }).join("");
+  return `<svg class="spark" viewBox="0 0 ${counts.length} 1" preserveAspectRatio="none" aria-hidden="true">${bars}</svg>`;
 }
 
 function timeAxis(start, end, x0, cw, plot, y) {

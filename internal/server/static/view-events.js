@@ -195,7 +195,7 @@ function eventChart(p, host) {
 
   let picked = "";
   if (state.eventRange) {
-    const start = new Date(p.start).getTime(), perMs = cw / (new Date(p.end).getTime() - start);
+    const start = new Date(p.start).getTime(), perMs = cw / spanMs(p.start, p.end);
     const { from, to } = state.eventRange;
     picked = `<rect x="${(x0 + (from - start) * perMs).toFixed(2)}" y="0"
       width="${((to - from) * perMs).toFixed(2)}" height="${plot}" class="picked"></rect>`;

@@ -1,7 +1,7 @@
 "use strict";
 
 const state = {
-  capture: null, report: null, overview: null,
+  capture: null, report: null, signals: [], overview: null,
   nodes: [], byName: new Map(), users: [], origins: {}, window: null,
   labels: { roles: {}, categories: {}, vocabulary: [], system: [], bits: null, bundles: {}, notes: {} },
   since: "", view: "overview", home: "overview", folded: new Set(), grouping: true,
@@ -9,6 +9,7 @@ const state = {
   pulse: null, ovOrder: [], ovShut: [], ovHide: [], mask: "off",
   failed: {}, stream: null, eventQuery: "", eventRange: null, eventOpen: new Set(),
   eventCols: [], eventTags: true, eventSort: { col: "time", dir: "desc" },
+  mutes: [], acks: new Set(), sigOff: [], sigOpen: new Map(), hideSystem: true,
 };
 
 const root = document.documentElement;
@@ -71,6 +72,7 @@ const SETTINGS = [
   "mess-since", "mess-auto", "mess-mode", "mess-nav", "mess-nav-folded",
   "mess-ov-order", "mess-ov-shut", "mess-ov-hide", "mess-mask",
   "mess-event-cols", "mess-event-sort", "mess-event-tags",
+  "mess-mutes", "mess-acks", "mess-signals-off", "mess-hide-system", "mess-tune-",
 ];
 
 function remember(key, value) {
@@ -91,6 +93,14 @@ function recall(key, fallback) {
     return v === null ? fallback : v;
   } catch (e) {
     return fallback;
+  }
+}
+
+function recallList(key) {
+  try {
+    return JSON.parse(recall(key, "[]"));
+  } catch (e) {
+    return [];
   }
 }
 
