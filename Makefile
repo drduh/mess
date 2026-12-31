@@ -84,6 +84,9 @@ test-cover:
 view-cover: cover
 	@open "$(TESTCOVER).html"
 
+demo:
+	@$(GOCMD) run $(SRC) -dir example -serve 127.0.0.1:$(PORT)
+
 b: build
 c: clean
 cealn: clean
@@ -93,6 +96,7 @@ coen: coverage
 coveage: coverage
 coverae: coverage
 coverage: cover
+example: demo
 r: run
 serve: server
 tes: test

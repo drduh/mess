@@ -1,7 +1,6 @@
 .*
 !.github
 !.gitignore
-*.log
 *.pem
 *.out
 *.sh
