@@ -16,6 +16,7 @@ VERSION     := $(shell date +%Y.%m.%d)
 PLATFORM    := arm64-darwin
 RELEASE_DIR := release
 TARGET      := $(RELEASE_DIR)/$(BINARY_NAME)-$(VERSION)-$(PLATFORM)
+DEMO_EVENTS  = example-logs
 
 TESTCMD      = $(GOCMD) test -trimpath
 TESTCOVER    = testCoverage
@@ -24,6 +25,7 @@ CMD_COVER    = $(TESTCMD) -coverprofile=$(TESTCOVER) $(PKG)
 ARG_TEST    ?=
 TESTTIME    ?= 1m
 
+SERVER      ?= 127.0.0.1
 PORT        ?= 8000
 
 all: fmt run
@@ -34,13 +36,12 @@ prep:
 build: prep
 	@GOOS=darwin GOARCH=arm64 $(GOCMD) build -o $(TARGET) $(SRC)
 
-server:  ARG += -serve 127.0.0.1:$(PORT)
+demo:    ARG += -dir $(DEMO_EVENTS)
+serve:   ARG += -dir /var/log/$(ROOT)
 version: ARG += -version
 
-run server version: build
-	@./$(TARGET) $(ARG) \
-		-dir /var/log/$(ROOT) \
-		-pattern "$(ROOT)-v1-*.log"
+run demo serve version: build
+	@$(TARGET) $(ARG) -pattern "$(ROOT)-v1-*.log" -serve $(SERVER):$(PORT)
 
 clean:
 	@rm -rf -- "$(RELEASE_DIR)"
@@ -93,6 +94,7 @@ coen: coverage
 coveage: coverage
 coverae: coverage
 coverage: cover
+example: demo
 r: run
-serve: server
+server: serve
 tes: test

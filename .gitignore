@@ -1,8 +1,9 @@
 .*
 !.github
 !.gitignore
-*.log
+!example-logs/mess-v1-macbook-20261214085000.log
 *.pem
+*.log
 *.out
 *.sh
 *.test
